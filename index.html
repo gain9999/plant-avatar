@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Botanica — Plant Avatar Creator</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+–soil: #2c1a0e;
+–bark: #5c3d1e;
+–moss: #3a5c2a;
+–leaf: #4e8b3f;
+–sage: #7aab6a;
+–mint: #a8d5a2;
+–cream: #f5f0e8;
+–bloom: #e8847a;
+–sky: #d4ecd4;
+–topbar-h: 62px;
+}
+
+html, body { margin: 0; padding: 0; }
+
+body {
+font-family: ‘DM Mono’, monospace;
+background: var(–sky);
+}
+
+/* ── TOPBAR (fixed) ── */
+.topbar {
+position: fixed;
+top: 0; left: 0; right: 0;
+height: var(–topbar-h);
+display: flex;
+align-items: center;
+justify-content: space-between;
+padding: 0 2rem;
+background: rgba(245,240,232,0.92);
+backdrop-filter: blur(12px);
+border-bottom: 1.5px solid rgba(78,139,63,0.18);
+z-index: 100;
+}
+.topbar h1 { font-family: ‘Playfair Display’, serif; font-size: 1.6rem; color: var(–moss); letter-spacing: -0.02em; line-height: 1.1; }
+.topbar h1 span { color: var(–leaf); font-style: italic; }
+.topbar p { font-size: 0.57rem; color: var(–bark); letter-spacing: 0.18em; text-transform: uppercase; opacity: 0.6; }
+.topbar-actions { display: flex; gap: 0.6rem; }
+
+/* ── SPLIT LAYOUT ── */
+/* Both panes sit below the fixed topbar and fill the remaining viewport height */
+.preview-pane,
+.selection-pane {
+position: fixed;
+top: var(–topbar-h);
+bottom: 0;
+}
+
+.preview-pane {
+left: 0;
+width: 50%;
+display: flex;
+flex-direction: column;
+align-items: center;
+justify-content: center;
+padding: 2rem;
+background: linear-gradient(150deg, #e8f5e2 0%, #cce8c4 55%, #b2d8a8 100%);
+border-right: 1.5px solid rgba(78,139,63,0.2);
+overflow: hidden;
+}
+.preview-pane::before {
+content: ‘’;
+position: absolute;
+width: 300px; height: 300px; border-radius: 50%;
+background: radial-gradient(circle, rgba(255,255,255,0.25) 0%, transparent 70%);
+top: -80px; left: -80px; pointer-events: none;
+}
+
+.selection-pane {
+right: 0;
+width: 50%;
+overflow-y: auto;
+padding: 1.5rem 1.8rem 4rem;
+background: rgba(245,240,232,0.55);
+scrollbar-width: thin;
+scrollbar-color: var(–sage) transparent;
+}
+.selection-pane::-webkit-scrollbar { width: 5px; }
+.selection-pane::-webkit-scrollbar-thumb { background: var(–sage); border-radius: 99px; }
+
+/* ── AVATAR CARD ── */
+.avatar-card {
+position: relative; z-index: 1;
+background: linear-gradient(155deg, #f0faea 0%, #d2ecca 60%, #b8ddb0 100%);
+border-radius: 26px;
+border: 2px solid rgba(78,139,63,0.28);
+width: min(300px, 42vw);
+aspect-ratio: 4/5;
+overflow: hidden;
+box-shadow: 0 20px 60px rgba(44,26,14,0.2), 0 4px 12px rgba(44,26,14,0.08);
+}
+.avatar-card::after {
+content: ‘’; position: absolute;
+bottom: 0; left: 0; right: 0; height: 68px;
+background: linear-gradient(to top, rgba(44,26,14,0.88) 0%, rgba(92,61,30,0.55) 50%, transparent 100%);
+border-radius: 0 0 24px 24px;
+pointer-events: none; z-index: 2;
+}
+#avatar-svg { position: absolute; top:0; left:0; width:100%; height:100%; }
+#export-canvas { display: none; }
+
+/* ── SECTIONS ── */
+.section { margin-bottom: 1.6rem; }
+.section-title {
+font-family: ‘Playfair Display’, serif;
+font-size: 0.95rem; color: var(–moss);
+margin-bottom: 0.75rem; padding-bottom: 0.4rem;
+border-bottom: 1px solid rgba(78,139,63,0.2);
+display: flex; align-items: center; gap: 0.4rem;
+}
+.section-sub {
+font-size: 0.57rem; text-transform: uppercase;
+letter-spacing: 0.15em; color: var(–bark);
+margin: 0.7rem 0 0.4rem; opacity: 0.6;
+}
+
+/* OPTION GRID */
+.option-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 0.4rem; }
+.opt-btn {
+background: white; border: 2px solid rgba(78,139,63,0.18);
+border-radius: 9px; padding: 0.4rem 0.15rem;
+cursor: pointer; font-family: ‘DM Mono’, monospace;
+font-size: 0.55rem; color: var(–bark);
+transition: all 0.15s; display: flex; flex-direction: column;
+align-items: center; gap: 2px; text-transform: uppercase; letter-spacing: 0.05em;
+}
+.opt-btn:hover { border-color: var(–leaf); background: #f2faf0; transform: translateY(-1px); }
+.opt-btn.active { border-color: var(–leaf); background: #e8f7e4; color: var(–moss); box-shadow: 0 2px 8px rgba(78,139,63,0.2); }
+
+/* SWATCHES */
+.swatches { display: flex; flex-wrap: wrap; gap: 0.38rem; }
+.swatch {
+width: 26px; height: 26px; border-radius: 50%;
+cursor: pointer; border: 2.5px solid transparent;
+transition: all 0.15s; box-shadow: 0 2px 5px rgba(0,0,0,0.14);
+}
+.swatch:hover { transform: scale(1.22); }
+.swatch.active { border-color: var(–soil); transform: scale(1.22); }
+
+/* SLIDER */
+input[type=“range”] { width: 100%; accent-color: var(–leaf); cursor: pointer; margin-top: 0.25rem; }
+
+/* ACCESSORIES */
+.acc-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 0.4rem; }
+.acc-toggle {
+background: white; border: 2px solid rgba(78,139,63,0.18);
+border-radius: 9px; padding: 0.42rem 0.55rem;
+cursor: pointer; font-family: ‘DM Mono’, monospace;
+font-size: 0.56rem; color: var(–bark); text-transform: uppercase;
+letter-spacing: 0.05em; display: flex; align-items: center; gap: 0.4rem;
+transition: all 0.15s;
+}
+.acc-toggle.active { border-color: var(–bloom); background: #fdf0ee; color: var(–bloom); }
+.acc-toggle:hover { border-color: var(–sage); }
+
+/* MOOD */
+.mood-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.tag {
+padding: 0.22rem 0.6rem; border-radius: 99px; font-size: 0.56rem;
+background: var(–mint); color: var(–moss); cursor: pointer;
+border: 1.5px solid transparent; transition: all 0.15s;
+letter-spacing: 0.05em; text-transform: uppercase;
+}
+.tag.active { background: var(–moss); color: white; }
+.tag:hover { border-color: var(–moss); }
+
+/* BUTTONS */
+.btn {
+padding: 0.5rem 1rem; border-radius: 9px; border: none;
+cursor: pointer; font-family: ‘DM Mono’, monospace;
+font-size: 0.62rem; font-weight: 500; letter-spacing: 0.1em;
+text-transform: uppercase; transition: all 0.15s; white-space: nowrap;
+}
+.btn-primary { background: var(–moss); color: white; }
+.btn-primary:hover:not(:disabled) { background: var(–leaf); transform: translateY(-1px); box-shadow: 0 5px 16px rgba(78,139,63,0.35); }
+.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn-secondary { background: rgba(255,255,255,0.75); color: var(–bark); border: 1.5px solid rgba(78,139,63,0.28); }
+.btn-secondary:hover { background: white; }
+
+/* deco leaves */
+.deco { position: fixed; pointer-events: none; opacity: 0.07; font-size: 2rem;
+animation: fl 9s ease-in-out infinite; z-index: 0; }
+.deco:nth-child(1) { top:12%; left:2%; animation-delay:0s; }
+.deco:nth-child(2) { bottom:18%; left:26%; animation-delay:3.5s; font-size:1.4rem; }
+@keyframes fl { 0%,100%{transform:translateY(0) rotate(0)} 50%{transform:translateY(-14px) rotate(6deg)} }
+
+/* mobile */
+@media (max-width: 680px) {
+.preview-pane, .selection-pane { position: static; width: 100%; }
+.preview-pane { min-height: 55vw; border-right: none; border-bottom: 1.5px solid rgba(78,139,63,0.2); }
+.selection-pane { overflow-y: visible; }
+body { padding-top: var(–topbar-h); }
+.avatar-card { width: min(240px, 70vw); }
+}
+</style>
+
+</head>
+<body>
+
+<div class="deco">🌿</div>
+<div class="deco">🍃</div>
+
+<!-- FIXED TOPBAR -->
+
+<div class="topbar">
+  <div>
+    <h1>Bota<span>nica</span></h1>
+    <p>Plant Avatar Creator · Grow Your Identity</p>
+  </div>
+  <div class="topbar-actions">
+    <button class="btn btn-secondary" onclick="randomize()">✦ Random</button>
+    <button class="btn btn-primary" id="save-btn" onclick="downloadAvatar()">↓ Save PNG</button>
+  </div>
+</div>
+
+<!-- LEFT: Fixed Preview -->
+
+<div class="preview-pane">
+  <div class="avatar-card">
+    <svg id="avatar-svg" viewBox="0 0 340 420" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <radialGradient id="bgGlow" cx="50%" cy="40%">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.35"/>
+          <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+        </radialGradient>
+        <filter id="leafShadow" x="-20%" y="-20%" width="140%" height="140%">
+          <feDropShadow dx="2" dy="3" stdDeviation="4" flood-color="#2c1a0e" flood-opacity="0.14"/>
+        </filter>
+      </defs>
+      <rect width="340" height="420" fill="url(#bgGlow)" opacity="0.5"/>
+      <g id="pot-group"></g>
+      <g id="plant-group" filter="url(#leafShadow)"></g>
+      <g id="face-group"></g>
+      <g id="acc-group"></g>
+    </svg>
+  </div>
+  <canvas id="export-canvas"></canvas>
+</div>
+
+<!-- RIGHT: Scrollable Selections -->
+
+<div class="selection-pane">
+
+  <div class="section">
+    <div class="section-title">🌱 Plant Type</div>
+    <div class="option-grid" id="plant-type-grid"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">🎨 Colors</div>
+    <div class="section-sub">Leaf Color</div>
+    <div class="swatches" id="leaf-color-swatches"></div>
+    <div class="section-sub">Pot Color</div>
+    <div class="swatches" id="pot-color-swatches"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">🪴 Pot Style</div>
+    <div class="option-grid" id="pot-grid"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">📏 Plant Size</div>
+    <input type="range" id="size-slider" min="60" max="110" value="85">
+  </div>
+
+  <div class="section">
+    <div class="section-title">👁 Expression</div>
+    <div class="option-grid" id="eyes-grid"></div>
+    <div class="section-sub">Mouth</div>
+    <div class="option-grid" id="mouth-grid"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">🌸 Accessories</div>
+    <div class="acc-grid" id="acc-grid"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">✨ Mood</div>
+    <div class="mood-tags" id="mood-tags"></div>
+  </div>
+
+</div>
+
+<script>
+const state = {
+  plantType:'succulent', leafColor:'#4e8b3f',
+  potStyle:'round',      potColor:'#c47b3e',
+  size:85, eyes:'happy', mouth:'smile',
+  accessories:[], mood:'chill',
+};
+
+const plantTypes = [
+  {id:'succulent',label:'Succulent',icon:'🌵'},
+  {id:'monstera', label:'Monstera', icon:'🌿'},
+  {id:'cactus',   label:'Cactus',   icon:'🎋'},
+  {id:'tulip',    label:'Tulip',    icon:'🌷'},
+  {id:'sunflower',label:'Sunflower',icon:'🌻'},
+  {id:'fern',     label:'Fern',     icon:'☘️'},
+  {id:'bonsai',   label:'Bonsai',   icon:'🍃'},
+  {id:'mushroom', label:'Mushroom', icon:'🍄'},
+  {id:'vine',     label:'Vine',     icon:'🌾'},
+];
+const leafColors=['#4e8b3f','#7aab6a','#2d6a2d','#a8d5a2','#3a7d44','#6ab04c','#f7c5a8','#e8847a','#f0c040','#a29bfe','#74b9ff','#fd79a8'];
+const potColors =['#c47b3e','#5c3d1e','#e17055','#e84393','#0984e3','#6c5ce7','#f5f0e8','#2d3436','#00b894','#fdcb6e'];
+const potStyles =[{id:'round',label:'Round'},{id:'square',label:'Square'},{id:'tall',label:'Tall'}];
+
+const eyeStyles=[
+  {id:'happy', label:'Happy', draw:(x,y)=>`<ellipse cx="${x-14}" cy="${y}" rx="6" ry="7" fill="#2c1a0e"/><ellipse cx="${x+14}" cy="${y}" rx="6" ry="7" fill="#2c1a0e"/><ellipse cx="${x-12}" cy="${y-2}" rx="2.5" ry="2.5" fill="white" opacity="0.7"/>`},
+  {id:'wink',  label:'Wink',  draw:(x,y)=>`<ellipse cx="${x-14}" cy="${y}" rx="6" ry="7" fill="#2c1a0e"/><path d="M${x+8},${y} Q${x+14},${y-6} ${x+20},${y}" stroke="#2c1a0e" stroke-width="3" fill="none" stroke-linecap="round"/>`},
+  {id:'sleepy',label:'Sleepy',draw:(x,y)=>`<path d="M${x-20},${y} Q${x-14},${y+8} ${x-8},${y}" stroke="#2c1a0e" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M${x+8},${y} Q${x+14},${y+8} ${x+20},${y}" stroke="#2c1a0e" stroke-width="3" fill="none" stroke-linecap="round"/>`},
+  {id:'star',  label:'Star',  draw:(x,y)=>`<text x="${x-14}" y="${y+5}" text-anchor="middle" font-size="14" fill="#f0c040">★</text><text x="${x+14}" y="${y+5}" text-anchor="middle" font-size="14" fill="#f0c040">★</text>`},
+  {id:'dot',   label:'Dot',   draw:(x,y)=>`<circle cx="${x-14}" cy="${y}" r="4" fill="#2c1a0e"/><circle cx="${x+14}" cy="${y}" r="4" fill="#2c1a0e"/>`},
+  {id:'heart', label:'Heart', draw:(x,y)=>`<text x="${x-14}" y="${y+5}" text-anchor="middle" font-size="14" fill="#e8847a">♥</text><text x="${x+14}" y="${y+5}" text-anchor="middle" font-size="14" fill="#e8847a">♥</text>`},
+];
+const mouthStyles=[
+  {id:'smile',    label:'Smile', draw:(x,y)=>`<path d="M${x-12},${y} Q${x},${y+12} ${x+12},${y}" stroke="#2c1a0e" stroke-width="2.5" fill="none" stroke-linecap="round"/>`},
+  {id:'grin',     label:'Grin',  draw:(x,y)=>`<path d="M${x-14},${y} Q${x},${y+14} ${x+14},${y}" stroke="#2c1a0e" stroke-width="2.5" fill="#f7c5a8" stroke-linecap="round"/>`},
+  {id:'surprised',label:'Wow',   draw:(x,y)=>`<ellipse cx="${x}" cy="${y+4}" rx="8" ry="6" fill="#2c1a0e"/>`},
+  {id:'straight', label:'Stoic', draw:(x,y)=>`<line x1="${x-12}" y1="${y}" x2="${x+12}" y2="${y}" stroke="#2c1a0e" stroke-width="2.5" stroke-linecap="round"/>`},
+  {id:'smirk',    label:'Smirk', draw:(x,y)=>`<path d="M${x-10},${y+4} Q${x+2},${y} ${x+12},${y-4}" stroke="#2c1a0e" stroke-width="2.5" fill="none" stroke-linecap="round"/>`},
+  {id:'tongue',   label:'Cheeky',draw:(x,y)=>`<path d="M${x-12},${y} Q${x},${y+12} ${x+12},${y}" stroke="#2c1a0e" stroke-width="2.5" fill="none" stroke-linecap="round"/><ellipse cx="${x+4}" cy="${y+12}" rx="4" ry="5" fill="#e8847a"/>`},
+];
+const accessories=[
+  {id:'sunglasses',label:'Shades', icon:'🕶'},
+  {id:'hat',       label:'Sun Hat',icon:'🪖'},
+  {id:'bowtie',    label:'Bow Tie',icon:'🎀'},
+  {id:'flowers',   label:'Flowers',icon:'🌸'},
+  {id:'rain',      label:'Watered',icon:'💧'},
+  {id:'glow',      label:'Glowing',icon:'✨'},
+];
+const moods=['chill','happy','spicy','rare','wild','soft','mysterious','iconic'];
+
+function buildOptions(id,items,key,fn){
+  const c=document.getElementById(id); c.innerHTML='';
+  items.forEach(item=>{
+    const b=document.createElement('button');
+    b.className='opt-btn'+(state[key]===item.id?' active':'');
+    b.innerHTML=fn(item);
+    b.onclick=()=>{state[key]=item.id;buildAll();render();};
+    c.appendChild(b);
+  });
+}
+function buildSwatches(id,colors,key){
+  const c=document.getElementById(id); c.innerHTML='';
+  colors.forEach(color=>{
+    const s=document.createElement('div');
+    s.className='swatch'+(state[key]===color?' active':'');
+    s.style.background=color; s.title=color;
+    s.onclick=()=>{state[key]=color;buildAll();render();};
+    c.appendChild(s);
+  });
+}
+function buildAll(){
+  buildOptions('plant-type-grid',plantTypes,'plantType',i=>`<span style="font-size:1.4rem">${i.icon}</span>${i.label}`);
+  buildSwatches('leaf-color-swatches',leafColors,'leafColor');
+  buildSwatches('pot-color-swatches', potColors, 'potColor');
+  buildOptions('pot-grid',  potStyles,  'potStyle',i=>`<span style="font-size:1rem">🪴</span>${i.label}`);
+  buildOptions('eyes-grid', eyeStyles,  'eyes',   i=>`<span style="font-size:1rem">👁</span>${i.label}`);
+  buildOptions('mouth-grid',mouthStyles,'mouth',  i=>`<span style="font-size:1rem">〜</span>${i.label}`);
+  const ag=document.getElementById('acc-grid'); ag.innerHTML='';
+  accessories.forEach(a=>{
+    const b=document.createElement('button');
+    b.className='acc-toggle'+(state.accessories.includes(a.id)?' active':'');
+    b.innerHTML=`<span>${a.icon}</span>${a.label}`;
+    b.onclick=()=>{
+      state.accessories=state.accessories.includes(a.id)
+        ?state.accessories.filter(x=>x!==a.id)
+        :[...state.accessories,a.id];
+      buildAll();render();
+    };
+    ag.appendChild(b);
+  });
+  const mt=document.getElementById('mood-tags'); mt.innerHTML='';
+  moods.forEach(m=>{
+    const t=document.createElement('span');
+    t.className='tag'+(state.mood===m?' active':'');
+    t.textContent=m;
+    t.onclick=()=>{state.mood=m;buildAll();render();};
+    mt.appendChild(t);
+  });
+  const sl=document.getElementById('size-slider');
+  sl.value=state.size;
+  sl.oninput=e=>{state.size=+e.target.value;render();};
+}
+
+function ch(hex,amt,op){
+  let r,g,b;
+  if(hex.startsWith('#')){const n=parseInt(hex.slice(1),16);r=(n>>16)&255;g=(n>>8)&255;b=n&255;}
+  else{const m=hex.match(/\d+/g);r=+m[0];g=+m[1];b=+m[2];}
+  if(op==='l'){r=Math.min(255,r+amt);g=Math.min(255,g+amt);b=Math.min(255,b+amt);}
+  else{r=Math.max(0,r-amt);g=Math.max(0,g-amt);b=Math.max(0,b-amt);}
+  return`rgb(${r},${g},${b})`;
+}
+const lighten=(h,a)=>ch(h,a,'l');
+const darken =(h,a)=>ch(h,a,'d');
+
+function render(){
+  const s=state.size/100,cx=170,py=280,px=cx;
+  const lc=state.leafColor,pc=state.potColor;
+
+  const potSVG={
+    round:`<ellipse cx="${cx}" cy="352" rx="54" ry="10" fill="${darken(pc,35)}" opacity="0.45"/>
+      <path d="M${cx-50},296 Q${cx-56},346 ${cx-40},360 Q${cx},368 ${cx+40},360 Q${cx+56},346 ${cx+50},296 Z" fill="${pc}"/>
+      <path d="M${cx-50},296 Q${cx},289 ${cx+50},296" stroke="${lighten(pc,22)}" stroke-width="9" fill="${lighten(pc,12)}" stroke-linecap="round"/>
+      <ellipse cx="${cx}" cy="296" rx="50" ry="8" fill="${lighten(pc,12)}"/>`,
+    square:`<rect x="${cx-50}" y="288" width="100" height="72" rx="6" fill="${pc}"/>
+      <rect x="${cx-50}" y="284" width="100" height="14" rx="4" fill="${lighten(pc,16)}"/>
+      <rect x="${cx-44}" y="300" width="6" height="50" rx="3" fill="${lighten(pc,8)}" opacity="0.35"/>`,
+    tall:`<ellipse cx="${cx}" cy="367" rx="42" ry="8" fill="${darken(pc,30)}" opacity="0.4"/>
+      <path d="M${cx-38},272 Q${cx-46},362 ${cx-30},370 Q${cx},376 ${cx+30},370 Q${cx+46},362 ${cx+38},272 Z" fill="${pc}"/>
+      <path d="M${cx-38},272 Q${cx},265 ${cx+38},272" stroke="${lighten(pc,22)}" stroke-width="9" fill="${lighten(pc,14)}" stroke-linecap="round"/>`,
+  }[state.potStyle]||'';
+
+  const plants={
+    succulent:()=>{
+      const lvs=[{a:-60,l:70},{a:-30,l:80},{a:0,l:90},{a:30,l:80},{a:60,l:70},{a:-90,l:60},{a:90,l:60},{a:-45,l:75},{a:45,l:75}];
+      return lvs.map(({a,l})=>{
+        const rad=(a-90)*Math.PI/180;
+        const ex=px+Math.cos(rad)*l*s,ey=py+Math.sin(rad)*l*s;
+        const mx=px+Math.cos(rad)*l*.5*s+Math.cos(rad+Math.PI/2)*20*s;
+        const my=py+Math.sin(rad)*l*.5*s+Math.sin(rad+Math.PI/2)*20*s;
+        return`<path d="M${px},${py} Q${mx},${my} ${ex},${ey} Q${mx-8*s},${my+5*s} ${px},${py}" fill="${lc}" opacity="0.92"/>`;
+      }).join('')+`<circle cx="${px}" cy="${py}" r="${15*s}" fill="${lighten(lc,22)}"/>`;
+    },
+    monstera:()=>`<g transform="translate(${px},${py}) scale(${s})">
+      <path d="M0,0 C-40,-80 -70,-120 -50,-160 C-30,-200 20,-180 0,-140 C10,-160 40,-160 40,-120 C40,-80 20,-40 0,0Z" fill="${lc}"/>
+      <path d="M0,0 C40,-80 70,-120 50,-160 C30,-200 -20,-180 0,-140" fill="${lighten(lc,16)}" opacity="0.7"/>
+      <ellipse cx="-25" cy="-100" rx="8" ry="14" fill="${darken(lc,6)}" opacity="0.5"/>
+      <ellipse cx="20" cy="-110" rx="7" ry="12" fill="${darken(lc,6)}" opacity="0.5"/>
+      <path d="M0,0 L-10,40" stroke="${darken(lc,30)}" stroke-width="5" stroke-linecap="round"/>
+    </g>`,
+    cactus:()=>`<g transform="translate(${px},${py}) scale(${s})">
+      <rect x="-18" y="-130" width="36" height="130" rx="18" fill="${lc}"/>
+      <rect x="-40" y="-80" width="24" height="60" rx="12" fill="${lc}"/>
+      <rect x="16" y="-60" width="24" height="50" rx="12" fill="${lc}"/>
+      ${[...Array(8)].map((_,i)=>`<line x1="-18" y1="${-20-i*13}" x2="-28" y2="${-20-i*13}" stroke="${lighten(lc,40)}" stroke-width="1.5" stroke-linecap="round"/><line x1="18" y1="${-20-i*13}" x2="28" y2="${-20-i*13}" stroke="${lighten(lc,40)}" stroke-width="1.5" stroke-linecap="round"/>`).join('')}
+    </g>`,
+    tulip:()=>{
+      const pC=state.mood==='spicy'?'#e84393':state.mood==='rare'?'#a29bfe':'#e8847a';
+      const pD=state.mood==='spicy'?'#c0376e':state.mood==='rare'?'#6c5ce7':'#d4605a';
+      return`<g transform="translate(${px},${py}) scale(${s})">
+        <path d="M0,0 L0,-100" stroke="${darken(lc,10)}" stroke-width="6" stroke-linecap="round"/>
+        <path d="M0,-50 C-30,-40 -40,-20 -20,-10" stroke="${darken(lc,10)}" stroke-width="4" fill="${lc}" opacity="0.7" stroke-linecap="round"/>
+        <path d="M0,-60 C30,-50 40,-30 20,-20" stroke="${darken(lc,10)}" stroke-width="4" fill="${lc}" opacity="0.7" stroke-linecap="round"/>
+        <ellipse cx="-15" cy="-130" rx="14" ry="24" fill="${pC}" transform="rotate(-10 -15 -130)"/>
+        <ellipse cx="15" cy="-130" rx="14" ry="24" fill="${pC}" transform="rotate(10 15 -130)"/>
+        <ellipse cx="0" cy="-145" rx="14" ry="26" fill="${pD}"/>
+      </g>`;
+    },
+    sunflower:()=>{
+      const pts=[...Array(12)].map((_,i)=>{
+        const a=i*30*Math.PI/180;
+        return`<ellipse cx="${Math.cos(a)*50*s+px}" cy="${Math.sin(a)*50*s+(py-80*s)}" rx="${12*s}" ry="${22*s}" fill="#f0c040" transform="rotate(${i*30} ${Math.cos(a)*50*s+px} ${Math.sin(a)*50*s+(py-80*s)})"/>`;
+      }).join('');
+      return pts+`<circle cx="${px}" cy="${py-80*s}" r="${28*s}" fill="${darken('#f0c040',60)}"/>
+        <circle cx="${px}" cy="${py-80*s}" r="${22*s}" fill="${darken('#f0c040',40)}"/>
+        <path d="M${px},${py} L${px},${py-50*s}" stroke="${darken(lc,10)}" stroke-width="${6*s}" stroke-linecap="round"/>`;
+    },
+    fern:()=>{
+      const fr=[...Array(7)].map((_,i)=>{
+        const sd=i%2===0?1:-1,y=-i*22;
+        return`<path d="M0,${y} C${sd*30},${y-20} ${sd*50},${y-10} ${sd*40},${y+5}" fill="${lc}" opacity="${.7+i*.04}" stroke="${darken(lc,15)}" stroke-width="1"/>`;
+      }).join('');
+      return`<g transform="translate(${px},${py}) scale(${s})"><path d="M0,0 L0,-140" stroke="${darken(lc,20)}" stroke-width="4" stroke-linecap="round"/>${fr}</g>`;
+    },
+    bonsai:()=>`<g transform="translate(${px},${py}) scale(${s})">
+      <path d="M0,0 L0,-60 L-20,-100 L-10,-130" stroke="${darken(lc,50)}" stroke-width="10" fill="none" stroke-linecap="round"/>
+      <path d="M0,-60 L20,-90 L30,-120" stroke="${darken(lc,50)}" stroke-width="7" fill="none" stroke-linecap="round"/>
+      <path d="M-20,-100 L-40,-120" stroke="${darken(lc,50)}" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <ellipse cx="-25" cy="-130" rx="30" ry="22" fill="${lc}" opacity="0.9"/>
+      <ellipse cx="28" cy="-122" rx="26" ry="20" fill="${darken(lc,10)}" opacity="0.9"/>
+      <ellipse cx="0" cy="-148" rx="24" ry="18" fill="${lighten(lc,10)}" opacity="0.9"/>
+    </g>`,
+    mushroom:()=>{
+      const cap=state.mood==='spicy'?'#e84393':'#e17055';
+      return`<g transform="translate(${px},${py}) scale(${s})">
+        <rect x="-8" y="-60" width="16" height="60" rx="6" fill="#f5f0e8"/>
+        <path d="M-55,-70 Q-60,-130 0,-150 Q60,-130 55,-70 Z" fill="${cap}"/>
+        <path d="M-55,-70 Q0,-55 55,-70" fill="${lighten(cap,22)}" opacity="0.55"/>
+        <circle cx="-20" cy="-110" r="8" fill="white" opacity="0.8"/>
+        <circle cx="20" cy="-105" r="10" fill="white" opacity="0.8"/>
+        <circle cx="0" cy="-130" r="7" fill="white" opacity="0.8"/>
+        <circle cx="-35" cy="-90" r="6" fill="white" opacity="0.8"/>
+      </g>`;
+    },
+    vine:()=>{
+      const td=[...Array(6)].map((_,i)=>{
+        const sd=i%2===0?1:-1,y=-i*25,xO=sd*(30+i*5);
+        return`<path d="M0,${y} C${xO*.5},${y-10} ${xO},${y-20} ${xO*.8},${y-35}" fill="none" stroke="${lc}" stroke-width="4" stroke-linecap="round"/>
+               <ellipse cx="${xO*.8}" cy="${y-38}" rx="12" ry="9" fill="${lc}" transform="rotate(${sd*20} ${xO*.8} ${y-38})"/>`;
+      }).join('');
+      return`<g transform="translate(${px},${py}) scale(${s})"><path d="M0,0 L0,-150" stroke="${darken(lc,20)}" stroke-width="5" stroke-linecap="round"/>${td}</g>`;
+    },
+  };
+
+  const plantSVG=(plants[state.plantType]||plants.succulent)();
+  const faceY={succulent:215,monstera:180,cactus:185,tulip:165,sunflower:160,fern:180,bonsai:170,mushroom:210,vine:175}[state.plantType]||200;
+  const fx=cx,fy=faceY;
+  const eyeD  =eyeStyles.find(e=>e.id===state.eyes)   ||eyeStyles[0];
+  const mouthD=mouthStyles.find(m=>m.id===state.mouth) ||mouthStyles[0];
+  const blush=`<ellipse cx="${fx-22}" cy="${fy+10}" rx="9" ry="5" fill="#e8847a" opacity="0.25"/>
+               <ellipse cx="${fx+22}" cy="${fy+10}" rx="9" ry="5" fill="#e8847a" opacity="0.25"/>`;
+  let acc='';
+  if(state.accessories.includes('sunglasses'))
+    acc+=`<rect x="${fx-26}" y="${fy-8}" width="20" height="14" rx="5" fill="#2c1a0e" opacity="0.85"/>
+          <rect x="${fx+6}"  y="${fy-8}" width="20" height="14" rx="5" fill="#2c1a0e" opacity="0.85"/>
+          <line x1="${fx-6}" y1="${fy-1}" x2="${fx+6}" y2="${fy-1}" stroke="#2c1a0e" stroke-width="2.5"/>`;
+  if(state.accessories.includes('hat'))
+    acc+=`<ellipse cx="${fx}" cy="${fy-40}" rx="38" ry="6" fill="${darken(pc,20)}"/>
+          <rect x="${fx-25}" y="${fy-80}" width="50" height="42" rx="10" fill="${pc}"/>
+          <rect x="${fx-18}" y="${fy-86}" width="36" height="10" rx="5" fill="${lighten(pc,15)}"/>`;
+  if(state.accessories.includes('bowtie'))
+    acc+=`<path d="M${fx-16},${fy+38} L${fx-6},${fy+30} L${fx-6},${fy+46} Z" fill="#e8847a"/>
+          <path d="M${fx+16},${fy+38} L${fx+6},${fy+30} L${fx+6},${fy+46} Z" fill="#e8847a"/>
+          <circle cx="${fx}" cy="${fy+38}" r="5" fill="${darken('#e8847a',20)}"/>`;
+  if(state.accessories.includes('flowers'))
+    acc+=`<circle cx="${fx-30}" cy="${fy-45}" r="10" fill="#e8847a"/>
+          <circle cx="${fx-40}" cy="${fy-55}" r="8"  fill="#f7c5a8"/>
+          <circle cx="${fx-20}" cy="${fy-55}" r="7"  fill="#f0c040"/>
+          <circle cx="${fx-30}" cy="${fy-45}" r="5"  fill="white"/>`;
+  if(state.accessories.includes('rain'))
+    acc+=`<text x="${fx+30}" y="${fy-60}" font-size="16">💧</text>
+          <text x="${fx-50}" y="${fy-30}" font-size="12">💧</text>
+          <text x="${fx+40}" y="${fy}"    font-size="10">💧</text>`;
+  if(state.accessories.includes('glow'))
+    acc+=`<circle cx="${fx}" cy="${fy}" r="60" fill="none" stroke="#f0c040" stroke-width="3"   opacity="0.3"/>
+          <circle cx="${fx}" cy="${fy}" r="75" fill="none" stroke="#f0c040" stroke-width="1.5" opacity="0.15"/>`;
+  let mood='';
+  if(state.mood==='mysterious') mood=`<ellipse cx="${cx}" cy="250" rx="120" ry="40" fill="#2c1a0e" opacity="0.07"/>`;
+  if(state.mood==='iconic')     mood=`<text x="${cx}" y="60" text-anchor="middle" font-size="28" opacity="0.12">✦</text>`;
+
+  document.getElementById('pot-group').innerHTML  =potSVG;
+  document.getElementById('plant-group').innerHTML=plantSVG;
+  document.getElementById('face-group').innerHTML =blush+eyeD.draw(fx,fy)+mouthD.draw(fx,fy+22);
+  document.getElementById('acc-group').innerHTML  =acc+mood;
+}
+
+function randomize(){
+  state.plantType=plantTypes[Math.floor(Math.random()*plantTypes.length)].id;
+  state.leafColor=leafColors[Math.floor(Math.random()*leafColors.length)];
+  state.potStyle =potStyles[Math.floor(Math.random()*potStyles.length)].id;
+  state.potColor =potColors[Math.floor(Math.random()*potColors.length)];
+  state.eyes     =eyeStyles[Math.floor(Math.random()*eyeStyles.length)].id;
+  state.mouth    =mouthStyles[Math.floor(Math.random()*mouthStyles.length)].id;
+  state.mood     =moods[Math.floor(Math.random()*moods.length)];
+  state.size     =70+Math.floor(Math.random()*40);
+  const sh=[...accessories].sort(()=>Math.random()-.5);
+  state.accessories=sh.slice(0,Math.floor(Math.random()*3)).map(a=>a.id);
+  buildAll();render();
+}
+
+function downloadAvatar(){
+  const btn=document.getElementById('save-btn');
+  btn.textContent='⏳ Saving…';btn.disabled=true;
+  const svg=document.getElementById('avatar-svg');
+  const W=680,H=840;
+  const clone=svg.cloneNode(true);
+  clone.setAttribute('xmlns','http://www.w3.org/2000/svg');
+  clone.setAttribute('width',String(W));
+  clone.setAttribute('height',String(H));
+  clone.setAttribute('viewBox','0 0 340 420');
+  const bg=document.createElementNS('http://www.w3.org/2000/svg','rect');
+  bg.setAttribute('width','340');bg.setAttribute('height','420');bg.setAttribute('fill','#cce8c4');
+  clone.insertBefore(bg,clone.firstChild);
+  const gnd=document.createElementNS('http://www.w3.org/2000/svg','rect');
+  gnd.setAttribute('x','0');gnd.setAttribute('y','352');
+  gnd.setAttribute('width','340');gnd.setAttribute('height','68');
+  gnd.setAttribute('fill','rgba(44,26,14,0.82)');
+  clone.appendChild(gnd);
+  const svgStr=new XMLSerializer().serializeToString(clone);
+  const blob=new Blob([svgStr],{type:'image/svg+xml;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const canvas=document.getElementById('export-canvas');
+  canvas.width=W;canvas.height=H;
+  const ctx=canvas.getContext('2d');
+  const img=new Image();
+  img.onload=()=>{
+    ctx.fillStyle='#cce8c4';ctx.fillRect(0,0,W,H);
+    ctx.drawImage(img,0,0,W,H);
+    URL.revokeObjectURL(url);
+    canvas.toBlob(pngBlob=>{
+      const a=document.createElement('a');
+      a.download='botanica-avatar.png';
+      a.href=URL.createObjectURL(pngBlob);
+      document.body.appendChild(a);a.click();document.body.removeChild(a);
+      setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+      btn.textContent='↓ Save PNG';btn.disabled=false;
+    },'image/png');
+  };
+  img.onerror=()=>{
+    const a=document.createElement('a');
+    a.download='botanica-avatar.svg';a.href=url;
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+    btn.textContent='↓ Save PNG';btn.disabled=false;
+  };
+  img.src=url;
+}
+
+buildAll();
+render();
+</script>
+
+</body>
+</html>
